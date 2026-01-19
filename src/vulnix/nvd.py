@@ -162,10 +162,14 @@ class NVD:
         except KeyError:
             return []
 
-    def affected(self, pname, version):
+    def affected(self, pname, version, ecosystem=None):
         """Returns list of matching vulnerabilities."""
         res = set()
         for vuln in self.by_product(pname):
+            if ecosystem == "hackage":
+                vuln_vendors = {n.vendor for n in vuln.nodes if n.vendor}
+                if vuln_vendors and vuln_vendors.issubset({"jetbrains", "fidelissecurity", "fidelis"}):
+                    continue
             if vuln.match(pname, version):
                 res.add(vuln)
         return res

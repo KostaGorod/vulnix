@@ -60,6 +60,32 @@ IGNORE_EXT = {
 }
 
 
+ECOSYSTEM_INPUT_PATTERNS = {
+    "hackage": [re.compile(r"-ghc-\\d")],
+    "pypi": [re.compile(r"-python3?\\.\\d")],
+    "npm": [re.compile(r"-nodejs-\\d")],
+    "rust": [re.compile(r"-rustc-\\d")],
+    "go": [re.compile(r"-go-\\d")],
+}
+
+
+def detect_ecosystem(input_drvs):
+    if not input_drvs:
+        return None
+
+    if isinstance(input_drvs, dict):
+        drv_paths = list(input_drvs.keys())
+    else:
+        drv_paths = [drv for (drv, _outs) in input_drvs]
+
+    for ecosystem, patterns in ECOSYSTEM_INPUT_PATTERNS.items():
+        for drv in drv_paths:
+            for pattern in patterns:
+                if pattern.search(drv):
+                    return ecosystem
+    return None
+
+
 @functools.total_ordering
 class Derive:
     """Nix derivation as found as .drv files in the Nix store."""
@@ -101,13 +127,14 @@ class Derive:
         if not self.version:
             raise SkipDrv()
         self.patches = patches or envVars.get("patches", "")
+        self.input_drvs = _inputDrvs
 
     def __repr__(self):
         return f"<Derive({repr(self.name)})>"
 
     def __eq__(self, other):
         if not isinstance(other, self.__class__):
-            return NotImplementedError()
+            return NotImplemented
         return self.name == other.name and self.patches == other.patches
 
     def __hash__(self):
@@ -139,8 +166,9 @@ class Derive:
     def check(self, nvd):
         affected_by = set()
         patched_cves = self.applied_patches()
+        ecosystem = detect_ecosystem(self.input_drvs)
         for pname in self.product_candidates():
-            for vuln in nvd.affected(pname, self.version):
+            for vuln in nvd.affected(pname, self.version, ecosystem=ecosystem):
                 if vuln.cve_id not in patched_cves:
                     affected_by.add(vuln)
             if affected_by:
